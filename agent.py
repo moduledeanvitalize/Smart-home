@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import re
+import hashlib
 from openai import OpenAI
 
 
@@ -184,6 +185,14 @@ def chat(user_text: str) -> str:
 
   logger.info("Отправка запроса 1 в LLM (выбор инструментов)...")
 
+  prefix_raw = json.dumps(
+      {"system": conversation_history[0], "tools": TOOLS},
+      ensure_ascii=False,
+      sort_keys=True,
+  )
+  prefix_hash = hashlib.sha256(prefix_raw.encode("utf-8")).hexdigest()[:8]
+  logger.info("Отпечаток префикса (system+tools): %s", prefix_hash)
+  
   try:
     response = client.chat.completions.create(
         model=getattr(config, "LLM_MODEL", "deepseek-chat"),

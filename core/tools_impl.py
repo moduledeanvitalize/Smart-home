@@ -3,6 +3,8 @@ from controllers.pc_controller import PCController
 from core import memory
 from core import scenarios_manager
 from core.tools_registry import execute_tool, register_tool
+from core import alarm_manager
+
 
 devices = LampManager()
 pc = PCController()
@@ -305,3 +307,28 @@ def tool_run_scenario(name: str):
 )
 def tool_save_scenario(name: str, steps: list[dict]):
   return scenarios_manager.add_scenario(name, steps)
+
+@register_tool(
+    name="set_alarm",
+    description=(
+        "Создать новый будильник"
+    ),
+    parameters={
+        "type": "object",
+        "properties": {
+            "target_time": {
+                "type": "string",
+                "description": "Формат HH:MM(пример 07:30 или 22:50)"
+            },
+        },
+        "required": ["target_time"]
+    },
+    response_template=lambda a, r: (
+        f"Будильник успешно поставлен на {r.get('time')}"
+        if isinstance(r, dict) and r.get("status") == "success"
+        else (r.get("message") if isinstance(r, dict) else "Не удалось поставить будильник.")
+    ),
+)
+def tool_set_alarm(target_time): # возможно когда интерфейс буду делать надо будет передавать путь песни
+    return alarm_manager.start_alarm(target_time)
+  

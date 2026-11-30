@@ -15,41 +15,9 @@ import speech_recognition as sr
 from comtypes import CLSCTX_ALL
 from pycaw.pycaw import AudioUtilities, ISimpleAudioVolume
 
-# Регистрируем пути к CUDA/cuDNN DLL для Windows до вызова Whisper
-try:
-  import nvidia.cublas.lib
-  import nvidia.cudnn.lib
-
-  cublas_p = nvidia.cublas.lib.__path__[0]
-  cudnn_p = nvidia.cudnn.lib.__path__[0]
-  for p in (cublas_p, cudnn_p):
-    if os.path.exists(p):
-      os.add_dll_directory(p)
-      os.environ["PATH"] = p + os.pathsep + os.environ["PATH"]
-except Exception:
-  # Если пакеты лежат глубже в site-packages
-  try:
-    import site
-
-    for sp in site.getsitepackages():
-      for sub in ("nvidia/cublas/bin", "nvidia/cudnn/bin"):
-        full = os.path.join(sp, sub.replace("/", os.sep))
-        if os.path.exists(full):
-          os.add_dll_directory(full)
-          os.environ["PATH"] = full + os.pathsep + os.environ["PATH"]
-  except Exception:
-    pass
-
-from faster_whisper import WhisperModel
-
 # Загрузка переменных окружения
 ENV_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env")
 load_dotenv(ENV_PATH, override=True)
-
-# Загрузка модели faster-whisper
-print("[*] Загрузка локального STT (faster-whisper small CUDA)...")
-stt_model = WhisperModel("small", device="cuda", compute_type="float16")
-print("[+] Модель faster-whisper загружена.")
 
 # Конфигурация ассистента
 ASSISTANT_NAME: str = os.getenv("ASSISTANT_NAME", "ишак").strip().lower()
@@ -365,32 +333,14 @@ class VoiceListener:
             audio_array = np.clip(audio_array.astype(np.float32) * scale, -32768, 32767).astype(np.int16)
         
 
-        # Перевод int16 [-32768, 32767] -> float32 [-1.0, 1.0] для Whisper
-        audio_float = audio_array.flatten().astype(np.float32) / 32768.0
-
+        audio_data = sr.AudioData(audio_array.tobytes(), self.sample_rate, 2)
         try:
-            segments, _ = stt_model.transcribe(
-                audio_float,
-                #language="ru", #test
-                beam_size=1,
-                best_of=1,
-                temperature=0.0,
-                condition_on_previous_text=False,
-                vad_filter=False,  # у нас уже работает Silero VAD
-                # 2. ПОРОГ ТИШИНЫ (отсекает шорохи и тихие звуки от выдумывания фраз):
-                no_speech_threshold=0.6,
-                log_prob_threshold=-1.0,
-                compression_ratio_threshold=2.4,
-                initial_prompt=(
-                    "Ишак. "
-                    "Dota, CS, Steam, YouTube, Discord, Shadowraze, рейз, койл, zxc, лаг, пинг, фпс, хп, мана, ульта, ультимейт, ульт, чмо. "
-                    "Telegram, Spotify, Gran Turismo, Skyline, Сидни Кросби, ЦСКА."
-                ),
-            )
-            text = " ".join([s.text for s in segments]).strip()
-            return text if text else None
-        except Exception as e:
-            print(f" [!] Ошибка Whisper STT: {e}")
+            text = self.recognizer.recognize_google(audio_data, language="ru-RU")
+            return text.strip() if text else None
+        except sr.UnknownValueError:
+            return None
+        except sr.RequestError as e:
+            print(f" [!] Ошибка сети Google STT: {e}")
             return None
 
         

@@ -5,3 +5,4 @@ ip_cache.json
 data/user_memory.json
 data/scenarios.json
 logs/
+/data
