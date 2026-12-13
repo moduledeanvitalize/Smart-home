@@ -77,7 +77,7 @@ def load_notes() -> list[dict]:
 
     return active_notes
 
-def manage_notes(action: str, text: str = "", target: int | str | None = None, ttl_hours: int = 72) -> dict:
+def manage_notes(action: str, text: str = "", target: int | str | None = None, ttl_hours: int | None = None) -> dict:
     """Единый диспетчер заметок: добавление, просмотр и удаление."""
     notes = load_notes()
 
@@ -89,7 +89,10 @@ def manage_notes(action: str, text: str = "", target: int | str | None = None, t
 
         # Находим следующий свободный ID
         next_id = max((n.get("id", 0) for n in notes), default=0) + 1
-        expires_at = (datetime.now() + timedelta(hours=ttl_hours)).strftime(DATE_FMT)
+        if ttl_hours is None or ttl_hours <= 0:
+            expires_at = None
+        else:
+            expires_at = (datetime.now() + timedelta(hours=ttl_hours)).strftime(DATE_FMT)
 
         new_note = {
             "id": next_id,
@@ -111,23 +114,25 @@ def manage_notes(action: str, text: str = "", target: int | str | None = None, t
 
         target_str = str(target).strip().lower()
         updated_notes = []
-        deleted_note = None
+        matched_notes = []
 
         for note in notes:
-            # Если передали число (ID)
-            if target_str.isdigit() and note.get("id") == int(target_str):
-                deleted_note = note
-                continue
-            # Если передали текст/ключевое слово
-            if not target_str.isdigit() and target_str in note.get("text", "").lower():
-                deleted_note = note
-                continue
-            updated_notes.append(note)
+            is_id_match = target_str.isdigit() and note.get("id") == int(target_str)
+            is_text_match = not target_str.isdigit() and target_str in note.get("text", "").lower()
 
-        if not deleted_note:
+            if is_id_match or is_text_match:
+                matched_notes.append(note)
+            else:
+                updated_notes.append(note)
+
+        if len(matched_notes) > 1:
+            options = "; ".join(f"{n['id']}. {n['text']}" for n in matched_notes)
+            return {"status": "error", "message": f"Найдено несколько заметок, соответствующих '{target}': {options}. Уточните запрос."}
+
+        if not matched_notes:
             return {"status": "error", "message": f"Заметка '{target}' не найдена."}
 
         save_notes(updated_notes)
-        return {"status": "success", "deleted": deleted_note}
+        return {"status": "success", "deleted": matched_notes[0]}
 
     return {"status": "error", "message": f"Неизвестное действие с заметками: {action}"}

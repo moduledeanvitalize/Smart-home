@@ -2,7 +2,7 @@ import time
 import threading
 import os
 
-DEFAULT_SOUND = os.path.abspath("sounds/test_piper.wav")
+DEFAULT_SOUND = os.path.abspath("music/Kuba_-_Vstavaj_Donbass_(SkySound7.net).mp3")
 
 def start_alarm(target_time: str, sound_path: str | None = None, days: list[int] | None = None) -> dict:
 
